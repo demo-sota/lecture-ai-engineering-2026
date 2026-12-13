@@ -69,8 +69,8 @@
 ```
 
 - 気づき・疑問：
-  - 気づき1（ハルシネーション）：回答で大阪城を「徳川家康によって築かれた」としていた（実際は豊臣秀吉）。もっともらしい誤りが混ざるので、LLM の出力は人が確かめる必要がある。
-  - 気づき2（費用はほぼ出力で決まる）：1 回の質問で入力 13 トークン、出力 273 トークンだった。スライド p95 の単価（入力 0.06 USD・出力 0.24 USD／100 万トークン）で計算すると、出力の分が全体の約 99% を占める（273×0.24 ÷ (13×0.06 + 273×0.24) = 65.52 ÷ 66.30 ≈ 0.99）。
+  - 気づき1：回答で大阪城を「徳川家康によって築かれた」としていた（実際は豊臣秀吉）。もっともらしい誤りが混ざるので、LLM の出力は人が確かめる必要がある。
+  - 気づき2：1 回の質問で入力 13 トークン、出力 273 トークンだった。スライド p95 の単価（入力 0.06 USD・出力 0.24 USD／100 万トークン）で計算すると、出力の分が全体の約 99% を占める（273×0.24 ÷ (13×0.06 + 273×0.24) = 65.52 ÷ 66.30 ≈ 0.99）。
   
   - 疑問1：初回の実行時間は 4.35 秒で、そのうち起動（Init Duration）が 0.35 秒だった。2 回目以降はどのくらい速くなるのか。
   - 疑問2：ハルシネーションを減らすには、第 5 回の RAG のように根拠となる資料を渡せばよいのか。
@@ -79,11 +79,28 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
-- やったこと：
+- どこまで進んだか：基礎
+- やったこと：演習の STEP 1〜6（AWS へのログイン、state の保存先の作成、plan の確認、apply、公開 URL での動作確認、ログの確認）を行い、基礎の 4 項目を記録した。
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
-- AI ツールを使った箇所と、自分で確かめた範囲：
+  - 動作：2026-12-13 18:53 UTC（日本時間 12/14 3:53）に「大阪の観光名所を3つ挙げてください。」を送り、`us.amazon.nova-lite-v1:0` が回答した（stopReason は end_turn）。トークン数は入力 13・出力 273（合計 286）。実行時間は Duration 4354.48 ms（Billed 4709 ms）で、初回のためコールドスタートの Init Duration 353.98 ms が付いた。メモリは 128 MB のうち 90 MB を使った。
+  - 公開範囲：画面の URL は開けるが、表示されるのはログイン画面だけで、Create Account のタブはなく画面から登録できない。ログインできるのは `allowed_emails` に書いたアドレスだけ。ログインせずに API を呼ぶと API Gateway が 401 を返し、Lambda は呼ばれない（ログに記録なし）。ログインしないと、質問の送信と回答の取得ができない。
+  - 構成（`terraform state list` で 36 件）：
+    - 画面の配信（CloudFront）：`aws_cloudfront_distribution.website`、`aws_cloudfront_origin_access_control.website`
+    - 画面ファイルの保存（S3）：`aws_s3_bucket.website` と、その policy・public_access_block・cors_configuration、`aws_s3_object`（index_html・config_js・frontend）
+    - 利用者の認証（Cognito）：`aws_cognito_user_pool.chatbot`、`aws_cognito_user_pool_client.chatbot`、`aws_cognito_user.allowed[0]`
+    - API の入口（API Gateway）：`aws_api_gateway_rest_api.chatbot`、`resource.chat`、`method.chat_post`、`integration.chat_post`、`authorizer.cognito`、`stage.prod`、`deployment.chatbot`、CORS 用の options・gateway_response
+    - アプリの処理（Lambda）：`aws_lambda_function.chat`、`aws_lambda_permission.api_gateway`、`aws_iam_role.chat_lambda`
+    - 回答の生成（Bedrock）：`aws_iam_role_policy.chat_lambda_bedrock`（Bedrock を呼ぶ権限のみ）
+    - ログ（CloudWatch Logs）：`aws_cloudwatch_log_group.chat_lambda`、`aws_iam_role_policy_attachment.chat_lambda_basic`
+  - 月額試算：前提は、質問数 20,000 回／月（100 人 × 1 日 10 回 × 20 日）、1 回あたり入力 13・出力 273 トークン（今回のログの値。会話を続けると履歴の分だけ入力が増える）、単価は Amazon Nova Lite の入力 0.06 USD・出力 0.24 USD／100 万トークン（Amazon Bedrock の料金ページ）。1 回あたり 13×0.06/10^6 + 273×0.24/10^6 = 6.63×10^-5 USD、月額は 20,000 × 6.63×10^-5 ≈ 1.33 USD（推論のみ。無料利用枠を引く前。Lambda・API Gateway・CloudFront・S3・CloudWatch Logs の料金は含まない）。
+- AI ツールを使った箇所と、自分で確かめた範囲：Claude に、problem.md の手順の進め方、plan やログから必要な部分を取り出すコマンド、answer.md に書き込むスクリプト、気づきと基礎の記録の下書きを手伝ってもらった。コマンドは自分で実行し、plan の件数と権限、apply の結果、画面での回答、401 の応答、ログの内容、料金ページの単価は自分で確かめた。
 - 気づき・疑問：
+  - 気づき1：料金ページには「Amazon Nova Lite」と「Amazon Nova 2 Lite」が別のモデルとして載っていた。今回のモデル ID `us.amazon.nova-lite-v1:0` にあたるのは Nova Lite で、On Demand の単価は入力 0.06 USD・出力 0.24 USD（100 万トークンあたり）。Nova 2 Lite は、グローバルクロスリージョン推論の表で入力 0.30 USD・出力 2.50 USD だった。
+  - 気づき2：月 20,000 回と仮定すると、推論の月額は約 1.33 USD になった。同じページの Batch の単価は、Nova Lite で入力 0.03 USD・出力 0.12 USD で、On Demand の半額だった。
+  - 気づき3：`terraform state list` の 36 件の中に Bedrock のリソースはなかった。Bedrock に関わるのは IAM ポリシー（`aws_iam_role_policy.chat_lambda_bedrock`）だけで、Lambda に `bedrock:InvokeModel`・`bedrock:InvokeModelWithResponseStream`・`sts:AssumeRole` を許していた。
+  - 疑問1：今回の試算は推論の料金だけで、Lambda・API Gateway・CloudFront・S3・CloudWatch Logs は含めていない。これらを含めると月額はいくらになるか。
+  - 疑問2：今回は 1 問だけで、入力は 13 トークンだった。会話を続けて履歴が入力に含まれると、入力トークンはどれだけ増えるか。
+  - 疑問3：state に `aws_s3_bucket_public_access_block.website` があるが、S3 の画面ファイルに直接アクセスしたときの応答は確かめていない。
 
 ### 実装 の記録
 
