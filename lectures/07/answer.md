@@ -4,23 +4,76 @@
 
 <!-- アカウント ID・メールアドレス・トークン・パスワード・画面の URL は書かないでください。`aws sts get-caller-identity` の `Arn` にはメールアドレスが含まれるので貼りません。plan は、problem.md の STEP 3 の手順 5 のコマンド（`terraform show -no-color day7.tfplan | sed ...`）の結果から貼ります。終わらなかった STEP は、空欄のままでかまいません。 -->
 
-- STEP 3 の plan の最後の行：
+- STEP 3 の plan の最後の行：`Plan: 36 to add, 0 to change, 0 to destroy.`
 - STEP 3 の plan のうち、`aws_lambda_function.chat` のブロック（`# aws_lambda_function.chat will be created` の行から、対応する `}` まで）：
 
 ```text
+  # aws_lambda_function.chat will be created
+  + resource "aws_lambda_function" "chat" {
+      + architectures                  = (known after apply)
+      + arn                            = (known after apply)
+      + code_sha256                    = (known after apply)
+      + filename                       = "./.build/chat_lambda.zip"
+      + function_name                  = "simplechat-chat"
+      + handler                        = "index.lambda_handler"
+      + id                             = (known after apply)
+      + invoke_arn                     = (known after apply)
+      + last_modified                  = (known after apply)
+      + memory_size                    = 128
+      + package_type                   = "Zip"
+      + publish                        = false
+      + qualified_arn                  = (known after apply)
+      + qualified_invoke_arn           = (known after apply)
+      + region                         = "us-east-1"
+      + reserved_concurrent_executions = -1
+      + response_streaming_invoke_arn  = (known after apply)
+      + role                           = (known after apply)
+      + runtime                        = "python3.14"
+      + signing_job_arn                = (known after apply)
+      + signing_profile_version_arn    = (known after apply)
+      + skip_destroy                   = false
+      + source_code_hash               = "97za2F2JQ5p2DkQFhVZZKgsRebHPG5rElraaqnXIPoM="
+      + source_code_size               = (known after apply)
+      + tags_all                       = {
+          + "Environment" = "Dev"
+          + "ManagedBy"   = "Terraform"
+          + "Project"     = "simplechat"
+        }
+      + timeout                        = 30
+      + version                        = (known after apply)
 
+      + environment {
+          + variables = {
+              + "MODEL_ID"                = "us.amazon.nova-lite-v1:0"
+              + "SHARED_BEDROCK_ROLE_ARN" = "arn:aws:iam::<ACCOUNT_ID>:role/simplechat-shared-bedrock"
+            }
+        }
+
+      + ephemeral_storage (known after apply)
+
+      + logging_config (known after apply)
+
+      + tracing_config (known after apply)
+    }
 ```
 
-- STEP 4 の apply の最後の行：
-- STEP 4 の `cloudfront_distribution_id`：
-- STEP 5 のログイン前の API の結果（`curl` の 1 行目）：
+- STEP 4 の apply の最後の行：`Apply complete! Resources: 36 added, 0 changed, 0 destroyed.`
+- STEP 4 の `cloudfront_distribution_id`：`E3A5FV3BD1N1YX`
+- STEP 5 のログイン前の API の結果（`curl` の 1 行目）：`HTTP/2 401`
 - STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：
 
 ```text
-
+2026-12-13T18:53:42.009000+00:00 2026/12/13/[$LATEST]2f947be604a84b1fb799d396b76f3aa0 Using model: us.amazon.nova-lite-v1:0
+2026-12-13T18:53:44.587000+00:00 2026/12/13/[$LATEST]2f947be604a84b1fb799d396b76f3aa0 Bedrock response: {"output": {"message": {"content": [{"text": "大阪には多くの観光名所がありますが、以下に3つの人気のある観光名所を紹介します。\n\n1.  **大阪城（おおさかじょう）**\n    大阪城は、徳川家康によって築かれた歴史的な城で、大阪のシンボル的存在です。大阪城公園は広大で、春には桜が咲き、秋には紅葉が楽しめます。また、天守閣からの眺望も素晴らしいです。\n2.  **道頓堀（どうとんぼり）**\n    道頓堀は、大阪の中心部にある水路に沿って広がる商業地域で、グリコ看板や大阪のネオンで有名です。夜には多くの飲食店が並び、大阪らしい雰囲気を味わえます。また、道頓堀川で遊覧船に乗ることもできます。\n3.  **通天閣（つうてんかく）**\n    通天閣は、大阪のシンボルの一つで、昭和初期に建てられた塔です。展望台から大阪の街並みを一望できます。通天閣の周辺には、様々な飲食店やショッピング施設があり、大阪らしい雰囲気を味わえます。"}], "role": "assistant"}}, "stopReason": "end_turn", "usage": {"inputTokens": 13, "outputTokens": 273, "totalTokens": 286, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}}
+2026-12-13T18:53:44.590000+00:00 2026/12/13/[$LATEST]2f947be604a84b1fb799d396b76f3aa0 REPORT RequestId: 15726adb-86d9-4d94-9883-3c5694dcb9b5	Duration: 4354.48 ms	Billed Duration: 4709 ms	Memory Size: 128 MB	Max Memory Used: 90 MB	Init Duration: 353.98 ms
 ```
 
 - 気づき・疑問：
+  - 気づき1（ハルシネーション）：回答で大阪城を「徳川家康によって築かれた」としていた（実際は豊臣秀吉）。もっともらしい誤りが混ざるので、LLM の出力は人が確かめる必要がある。
+  - 気づき2（費用はほぼ出力で決まる）：1 回の質問で入力 13 トークン、出力 273 トークンだった。スライド p95 の単価（入力 0.06 USD・出力 0.24 USD／100 万トークン）で計算すると、出力の分が全体の約 99% を占める（273×0.24 ÷ (13×0.06 + 273×0.24) = 65.52 ÷ 66.30 ≈ 0.99）。
+  
+  - 疑問1：初回の実行時間は 4.35 秒で、そのうち起動（Init Duration）が 0.35 秒だった。2 回目以降はどのくらい速くなるのか。
+  - 疑問2：ハルシネーションを減らすには、第 5 回の RAG のように根拠となる資料を渡せばよいのか。
 
 ## 宿題
 
